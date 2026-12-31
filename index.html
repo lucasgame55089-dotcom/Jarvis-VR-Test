@@ -2,16 +2,22 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#020b12"><title>JARVIS · VR LAB</title>
-<link rel="stylesheet" href="styles.css">
+<meta name="theme-color" content="#020b12"><title>JARVIS · VR LAB</title><link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <main id="app">
-<header><div class="brand"><span class="dot"></span> J.A.R.V.I.S. <small>VR LAB / TEST 01</small></div><div id="status">SISTEMA PRONTO</div></header>
-<section id="stage"><div class="reticle"></div><div id="scene"></div><div class="hud top-left">SPATIAL DISPLAY<br><b id="orientation">ORIENTAÇÃO: AGUARDANDO</b></div><div class="hud top-right">TRACKING<br><b id="tracking">INATIVO</b></div><div class="hud bottom-left">GESTO: <b id="gesture">—</b></div><div class="hud bottom-right">OBJETO 3D<br><b>HOLOGRAMA CENTRAL</b></div><div id="hint">Toque em INICIAR CÂMERA para testar o rastreamento de mão.</div></section>
-<nav><button id="motion">ATIVAR MOVIMENTO</button><button id="camera">INICIAR CÂMERA</button><button id="fullscreen">TELA CHEIA</button><button id="reset">REINICIAR VISÃO</button></nav>
-<footer><span id="permission">Câmera: desligada</span><span>Protótipo experimental · VR móvel</span></footer>
+<header><div class="brand"><span class="dot"></span> J.A.R.V.I.S. <small>VR LAB / TEST 02</small></div><div id="status">SISTEMA PRONTO</div></header>
+<section id="stage">
+ <div class="reticle"></div><div id="scene"></div>
+ <div class="hud top-left">SPATIAL DISPLAY<br><b id="orientation">ORIENTAÇÃO: AGUARDANDO</b></div>
+ <div class="hud top-right">TRACKING<br><b id="tracking">INATIVO</b></div>
+ <div class="hud bottom-left">GESTO: <b id="gesture">—</b></div>
+ <div class="hud bottom-right"><span id="modeLabel">HOLOGRAMA</span><br><b id="score">PONTOS: 0</b></div>
+ <div id="hint">Ative a câmera para começar. Depois, experimente o MODO SABRE.</div>
+ <div id="cameraLabel">VISÃO DA CÂMERA</div>
+</section>
+<nav><button id="motion">ATIVAR MOVIMENTO</button><button id="camera">INICIAR CÂMERA</button><button id="game">MODO SABRE</button><button id="fullscreen">TELA CHEIA</button><button id="reset">REINICIAR VISÃO</button></nav>
+<footer><span id="permission">Câmera: desligada</span><span>Protótipo experimental · controles por gestos</span></footer>
 <video id="inputVideo" playsinline muted></video><canvas id="handCanvas"></canvas>
-</main>
-<script type="module" src="app.js"></script>
+</main><script type="module" src="app.js"></script>
 </body></html>
