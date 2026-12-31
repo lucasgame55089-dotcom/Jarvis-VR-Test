@@ -19,7 +19,55 @@ function orientation(e){if(!motionOn)return;if(base.alpha===null)base={alpha:e.a
 document.querySelector('#motion').onclick=async()=>{try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw Error('Permissão negada')}motionOn=!motionOn;base={alpha:null,beta:null,gamma:null};if(motionOn){window.addEventListener('deviceorientation',orientation);statusEl.textContent='MOVIMENTO ATIVO';document.querySelector('#motion').textContent='DESATIVAR MOVIMENTO'}else{window.removeEventListener('deviceorientation',orientation);orientationEl.textContent='ORIENTAÇÃO: PAUSADA';statusEl.textContent='SISTEMA PRONTO';document.querySelector('#motion').textContent='ATIVAR MOVIMENTO'}}catch(e){statusEl.textContent='SENSOR INDISPONÍVEL';hint.textContent='O navegador não liberou o sensor de movimento: '+e.message}};
 document.querySelector('#reset').onclick=()=>{targetX=targetY=0;base={alpha:null,beta:null,gamma:null};core.rotation.set(0,0,0);statusEl.textContent='VISÃO CENTRALIZADA'};
 document.querySelector('#fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape').catch(()=>{})}catch(e){hint.textContent='Tela cheia/orientação não disponível neste navegador.'}};
-async function loadScript(src){return new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=src;el.crossOrigin='anonymous';el.onload=resolve;el.onerror=()=>reject(Error('Não foi possível carregar a biblioteca de rastreamento.'));document.head.appendChild(el)})}\nasync function startHands(){if(handOn){stopHands();return}if(!navigator.mediaDevices?.getUserMedia)throw Error('Câmera indisponível. Use HTTPS e um navegador compatível.');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});const video=document.querySelector('#inputVideo');video.srcObject=stream;await video.play();await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js');const Hands=window.Hands,Camera=window.Camera;if(!Hands||!Camera)throw Error('Biblioteca de rastreamento não inicializou.');const hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands/'+f});handCamera=new Camera(video,{onFrame:async()=>{await hands.send({image:video})},width:640,height:480});hands.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.65,minTrackingConfidence:.6});hands.onResults(r=>{const lm=r.multiHandLandmarks?.[0];if(!lm){trackingEl.textContent='PROCURANDO';gestureEl.textContent='—';return}trackingEl.textContent='MÃO DETECTADA';const a=lm[4],b=lm[8],d=Math.hypot(a.x-b.x,a.y-b.y);gestureEl.textContent=d<.055?'PINÇA':'MÃO ABERTA';targetX+=(.5-lm[9].x)*.7;targetY+=(.5-lm[9].y)*.5});await handCamera.start();handOn=true;document.querySelector('#camera').textContent='DESLIGAR CÂMERA';document.querySelector('#permission').textContent='Câmera: ativa';statusEl.textContent='RASTREAMENTO ATIVO';hint.textContent='Mova a mão diante da câmera. A pinça é reconhecida como gesto.'}
-function stopHands(){handCamera?.stop();stream?.getTracks().forEach(t=>t.stop());handCamera=null;stream=null;handOn=false;trackingEl.textContent='INATIVO';gestureEl.textContent='—';document.querySelector('#camera').textContent='INICIAR CÂMERA';document.querySelector('#permission').textContent='Câmera: desligada';statusEl.textContent='CÂMERA DESLIGADA'}
-document.querySelector('#camera').onclick=async()=>{try{if(handOn)stopHands();else await startHands()}catch(e){stopHands();statusEl.textContent='ERRO NA CÂMERA';hint.textContent=e.message+' Verifique a permissão da câmera.'}};
+async function loadScript(src){
+ return new Promise((resolve,reject)=>{
+  const el=document.createElement('script');el.src=src;el.crossOrigin='anonymous';
+  el.onload=resolve;el.onerror=()=>reject(Error('Falha ao carregar o rastreador de mãos.'));
+  document.head.appendChild(el);
+ });
+}
+let handsModel=null,videoLoop=0,processing=false;
+async function startHands(){
+ if(handOn){stopHands();return}
+ if(!window.isSecureContext)throw Error('Abra o site pelo endereço HTTPS do GitHub Pages.');
+ if(!navigator.mediaDevices?.getUserMedia)throw Error('Este navegador não disponibiliza acesso à câmera.');
+ stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}}});
+ const video=document.querySelector('#inputVideo');video.srcObject=stream;await video.play();
+ await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
+ const Hands=window.Hands;if(!Hands)throw Error('O rastreador de mãos não iniciou.');
+ handsModel=new Hands({locateFile:file=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands/'+file});
+ handsModel.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.6});
+ handsModel.onResults(result=>{
+  const lm=result.multiHandLandmarks?.[0];
+  if(!lm){trackingEl.textContent='PROCURANDO';gestureEl.textContent='—';return}
+  trackingEl.textContent='MÃO DETECTADA';
+  const distance=Math.hypot(lm[4].x-lm[8].x,lm[4].y-lm[8].y);
+  gestureEl.textContent=distance<.055?'PINÇA':'MÃO ABERTA';
+  targetX+=(.5-lm[9].x)*.7;targetY+=(.5-lm[9].y)*.5;
+ });
+ handOn=true;document.querySelector('#camera').textContent='DESLIGAR CÂMERA';
+ document.querySelector('#permission').textContent='Câmera: ativa';statusEl.textContent='RASTREAMENTO ATIVO';
+ hint.textContent='Mantenha a mão visível diante da câmera. Pinça e mão aberta são reconhecidas.';
+ const processFrame=async()=>{
+  if(!handOn)return;
+  if(video.readyState>=2&&!processing){processing=true;try{await handsModel.send({image:video})}catch(e){hint.textContent='Falha no rastreamento: '+e.message}finally{processing=false}}
+  videoLoop=requestAnimationFrame(processFrame);
+ };
+ processFrame();
+}
+function stopHands(){
+ handOn=false;if(videoLoop)cancelAnimationFrame(videoLoop);videoLoop=0;
+ try{handsModel?.close()}catch(e){}handsModel=null;
+ stream?.getTracks().forEach(track=>track.stop());stream=null;
+ const video=document.querySelector('#inputVideo');if(video)video.srcObject=null;
+ trackingEl.textContent='INATIVO';gestureEl.textContent='—';
+ document.querySelector('#camera').textContent='INICIAR CÂMERA';
+ document.querySelector('#permission').textContent='Câmera: desligada';statusEl.textContent='CÂMERA DESLIGADA';
+}
+document.querySelector('#camera').onclick=async()=>{
+ const button=document.querySelector('#camera');button.disabled=true;
+ try{if(handOn)stopHands();else await startHands()}
+ catch(e){stopHands();statusEl.textContent='ERRO NA CÂMERA';hint.textContent=e.message+' Confira a permissão da câmera no Chrome.'}
+ finally{button.disabled=false}
+};
 window.addEventListener('pagehide',stopHands);
