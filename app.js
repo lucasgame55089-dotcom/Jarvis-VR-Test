@@ -32,7 +32,7 @@ async function startHands(){
  if(!window.isSecureContext)throw Error('Abra o site pelo endereço HTTPS do GitHub Pages.');
  if(!navigator.mediaDevices?.getUserMedia)throw Error('Este navegador não disponibiliza acesso à câmera.');
  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}}});
- const video=document.querySelector('#inputVideo');video.srcObject=stream;await video.play();
+ const video=document.querySelector('#inputVideo');video.srcObject=stream;await video.play();video.classList.add('camera-visible');
  await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
  const Hands=window.Hands;if(!Hands)throw Error('O rastreador de mãos não iniciou.');
  handsModel=new Hands({locateFile:file=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands/'+file});
@@ -59,7 +59,7 @@ function stopHands(){
  handOn=false;if(videoLoop)cancelAnimationFrame(videoLoop);videoLoop=0;
  try{handsModel?.close()}catch(e){}handsModel=null;
  stream?.getTracks().forEach(track=>track.stop());stream=null;
- const video=document.querySelector('#inputVideo');if(video)video.srcObject=null;
+ const video=document.querySelector('#inputVideo');if(video){video.pause();video.srcObject=null;video.classList.remove('camera-visible')}
  trackingEl.textContent='INATIVO';gestureEl.textContent='—';
  document.querySelector('#camera').textContent='INICIAR CÂMERA';
  document.querySelector('#permission').textContent='Câmera: desligada';statusEl.textContent='CÂMERA DESLIGADA';
