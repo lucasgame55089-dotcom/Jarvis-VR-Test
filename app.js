@@ -1,73 +1,31 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-
-const sceneHost=document.querySelector('#scene'), statusEl=document.querySelector('#status');
-const orientationEl=document.querySelector('#orientation'),trackingEl=document.querySelector('#tracking'),gestureEl=document.querySelector('#gesture'),hint=document.querySelector('#hint');
-const scene=new THREE.Scene(); scene.fog=new THREE.Fog(0x03111b,5,12);
-const camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.set(0,0,5.4);
-const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(sceneHost.clientWidth,sceneHost.clientHeight);renderer.setClearColor(0x000000,0);sceneHost.appendChild(renderer.domElement);
+const $=s=>document.querySelector(s),sceneHost=$('#scene'),statusEl=$('#status'),orientationEl=$('#orientation'),trackingEl=$('#tracking'),gestureEl=$('#gesture'),hint=$('#hint'),stage=$('#stage');
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.set(0,0,5.4);
+const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(sceneHost.clientWidth,sceneHost.clientHeight);sceneHost.appendChild(renderer.domElement);
 scene.add(new THREE.AmbientLight(0x72dfff,1.8));const light=new THREE.PointLight(0x22dfff,35,20);light.position.set(3,3,4);scene.add(light);
 const core=new THREE.Group();scene.add(core);
 const shell=new THREE.Mesh(new THREE.IcosahedronGeometry(1.05,2),new THREE.MeshStandardMaterial({color:0x087e9d,metalness:.65,roughness:.2,wireframe:true,emissive:0x003d55,emissiveIntensity:1.3}));core.add(shell);
 const inner=new THREE.Mesh(new THREE.OctahedronGeometry(.55,2),new THREE.MeshStandardMaterial({color:0x53eaff,metalness:.25,roughness:.15,emissive:0x0b9fca,emissiveIntensity:2}));core.add(inner);
 const ringMat=new THREE.MeshBasicMaterial({color:0x43e8ff,transparent:true,opacity:.7});
-for(let i=0;i<3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(1.45+i*.16,.008,8,120),ringMat);ring.rotation.x=Math.PI/2+i*.5;ring.rotation.y=i*.65;core.add(ring)}
-const stars=new THREE.BufferGeometry(),pts=[];for(let i=0;i<500;i++)pts.push((Math.random()-.5)*9,(Math.random()-.5)*6,(Math.random()-.5)*5-1);stars.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));scene.add(new THREE.Points(stars,new THREE.PointsMaterial({color:0x36b9d4,size:.012,transparent:true,opacity:.55})));
-let motionOn=false,base={alpha:null,beta:null,gamma:null},targetX=0,targetY=0,handOn=false,stream=null,handCamera=null;
-function resize(){const w=sceneHost.clientWidth,h=sceneHost.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}new ResizeObserver(resize).observe(sceneHost);
-function animate(){requestAnimationFrame(animate);core.rotation.y+=.003;core.rotation.x+=.0015;core.position.x+=(targetX-core.position.x)*.06;core.position.y+=(targetY-core.position.y)*.06;renderer.render(scene,camera)}animate();
-function orientation(e){if(!motionOn)return;if(base.alpha===null)base={alpha:e.alpha||0,beta:e.beta||0,gamma:e.gamma||0};const da=((e.alpha||0)-base.alpha+540)%360-180;targetX=Math.max(-.8,Math.min(.8,da/65));targetY=Math.max(-.6,Math.min(.6,((e.gamma||0)-base.gamma)/55));orientationEl.textContent='ORIENTAÇÃO: ATIVA'}
-document.querySelector('#motion').onclick=async()=>{try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw Error('Permissão negada')}motionOn=!motionOn;base={alpha:null,beta:null,gamma:null};if(motionOn){window.addEventListener('deviceorientation',orientation);statusEl.textContent='MOVIMENTO ATIVO';document.querySelector('#motion').textContent='DESATIVAR MOVIMENTO'}else{window.removeEventListener('deviceorientation',orientation);orientationEl.textContent='ORIENTAÇÃO: PAUSADA';statusEl.textContent='SISTEMA PRONTO';document.querySelector('#motion').textContent='ATIVAR MOVIMENTO'}}catch(e){statusEl.textContent='SENSOR INDISPONÍVEL';hint.textContent='O navegador não liberou o sensor de movimento: '+e.message}};
-document.querySelector('#reset').onclick=()=>{targetX=targetY=0;base={alpha:null,beta:null,gamma:null};core.rotation.set(0,0,0);statusEl.textContent='VISÃO CENTRALIZADA'};
-document.querySelector('#fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape').catch(()=>{})}catch(e){hint.textContent='Tela cheia/orientação não disponível neste navegador.'}};
-async function loadScript(src){
- return new Promise((resolve,reject)=>{
-  const el=document.createElement('script');el.src=src;el.crossOrigin='anonymous';
-  el.onload=resolve;el.onerror=()=>reject(Error('Falha ao carregar o rastreador de mãos.'));
-  document.head.appendChild(el);
- });
-}
-let handsModel=null,videoLoop=0,processing=false;
-async function startHands(){
- if(handOn){stopHands();return}
- if(!window.isSecureContext)throw Error('Abra o site pelo endereço HTTPS do GitHub Pages.');
- if(!navigator.mediaDevices?.getUserMedia)throw Error('Este navegador não disponibiliza acesso à câmera.');
- stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}}});
- const video=document.querySelector('#inputVideo');video.srcObject=stream;await video.play();video.classList.add('camera-visible');
- await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
- const Hands=window.Hands;if(!Hands)throw Error('O rastreador de mãos não iniciou.');
- handsModel=new Hands({locateFile:file=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands/'+file});
- handsModel.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.6});
- handsModel.onResults(result=>{
-  const lm=result.multiHandLandmarks?.[0];
-  if(!lm){trackingEl.textContent='PROCURANDO';gestureEl.textContent='—';return}
-  trackingEl.textContent='MÃO DETECTADA';
-  const distance=Math.hypot(lm[4].x-lm[8].x,lm[4].y-lm[8].y);
-  gestureEl.textContent=distance<.055?'PINÇA':'MÃO ABERTA';
-  targetX+=(.5-lm[9].x)*.7;targetY+=(.5-lm[9].y)*.5;
- });
- handOn=true;document.querySelector('#camera').textContent='DESLIGAR CÂMERA';
- document.querySelector('#permission').textContent='Câmera: ativa';statusEl.textContent='RASTREAMENTO ATIVO';
- hint.textContent='Mantenha a mão visível diante da câmera. Pinça e mão aberta são reconhecidas.';
- const processFrame=async()=>{
-  if(!handOn)return;
-  if(video.readyState>=2&&!processing){processing=true;try{await handsModel.send({image:video})}catch(e){hint.textContent='Falha no rastreamento: '+e.message}finally{processing=false}}
-  videoLoop=requestAnimationFrame(processFrame);
- };
- processFrame();
-}
-function stopHands(){
- handOn=false;if(videoLoop)cancelAnimationFrame(videoLoop);videoLoop=0;
- try{handsModel?.close()}catch(e){}handsModel=null;
- stream?.getTracks().forEach(track=>track.stop());stream=null;
- const video=document.querySelector('#inputVideo');if(video){video.pause();video.srcObject=null;video.classList.remove('camera-visible')}
- trackingEl.textContent='INATIVO';gestureEl.textContent='—';
- document.querySelector('#camera').textContent='INICIAR CÂMERA';
- document.querySelector('#permission').textContent='Câmera: desligada';statusEl.textContent='CÂMERA DESLIGADA';
-}
-document.querySelector('#camera').onclick=async()=>{
- const button=document.querySelector('#camera');button.disabled=true;
- try{if(handOn)stopHands();else await startHands()}
- catch(e){stopHands();statusEl.textContent='ERRO NA CÂMERA';hint.textContent=e.message+' Confira a permissão da câmera no Chrome.'}
- finally{button.disabled=false}
-};
+for(let i=0;i<3;i++){const r=new THREE.Mesh(new THREE.TorusGeometry(1.45+i*.16,.008,8,120),ringMat);r.rotation.x=Math.PI/2+i*.5;r.rotation.y=i*.65;core.add(r)}
+const stars=new THREE.BufferGeometry(),pts=[];for(let i=0;i<400;i++)pts.push((Math.random()-.5)*9,(Math.random()-.5)*6,(Math.random()-.5)*5-1);stars.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));scene.add(new THREE.Points(stars,new THREE.PointsMaterial({color:0x36b9d4,size:.012,transparent:true,opacity:.55})));
+let motionOn=false,base={alpha:null,gamma:null},targetX=0,targetY=0,handOn=false,stream=null,handsModel=null,videoLoop=0,processing=false,gameOn=false,score=0,lastHand=null,lastHit=0;
+const saber=new THREE.Group(),handle=new THREE.Mesh(new THREE.CylinderGeometry(.055,.07,.38,12),new THREE.MeshStandardMaterial({color:0x9fb7c1,metalness:.85,roughness:.25})),blade=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.8,16),new THREE.MeshBasicMaterial({color:0x45f4ff})),glow=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,1.8,16),new THREE.MeshBasicMaterial({color:0x00cfff,transparent:true,opacity:.22}));
+handle.position.y=-1.05;saber.add(handle,blade,glow);saber.visible=false;scene.add(saber);
+const targets=[];const targetGeo=new THREE.IcosahedronGeometry(.22,1);
+function spawnTarget(){const g=new THREE.Group(),orb=new THREE.Mesh(targetGeo,new THREE.MeshStandardMaterial({color:0xff4b9b,emissive:0x9e124b,emissiveIntensity:2,metalness:.2,roughness:.2})),halo=new THREE.Mesh(new THREE.TorusGeometry(.32,.012,8,40),new THREE.MeshBasicMaterial({color:0xff8fc5}));g.add(orb,halo);g.position.set((Math.random()-.5)*3.6,(Math.random()-.5)*2.3,-.2);scene.add(g);targets.push(g)}
+function startGame(){gameOn=true;score=0;$('#score').textContent='PONTOS: 0';$('#modeLabel').textContent='MODO SABRE';core.visible=false;saber.visible=true;targets.forEach(t=>scene.remove(t));targets.length=0;for(let i=0;i<6;i++)spawnTarget();$('#game').textContent='SAIR DO JOGO';hint.textContent='Mova a mão para guiar o sabre. Faça PINÇA e um movimento rápido perto de um alvo para acertar.';statusEl.textContent='MODO SABRE ATIVO'}
+function stopGame(){gameOn=false;core.visible=true;saber.visible=false;targets.forEach(t=>scene.remove(t));targets.length=0;$('#game').textContent='MODO SABRE';$('#modeLabel').textContent='HOLOGRAMA';hint.textContent='Modo holograma. Ative a câmera para controlar a experiência com a mão.';statusEl.textContent='SISTEMA PRONTO'}
+function resize(){const w=sceneHost.clientWidth,h=sceneHost.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}new ResizeObserver(resize).observe(sceneHost);
+function animate(){requestAnimationFrame(animate);core.rotation.y+=.003;core.rotation.x+=.0015;targets.forEach((t,i)=>{t.rotation.y+=.018;t.rotation.x+=.009;t.position.y+=Math.sin(Date.now()*.0015+i)*.0008});renderer.render(scene,camera)}animate();
+function orientation(e){if(!motionOn)return;if(base.alpha===null)base={alpha:e.alpha||0,gamma:e.gamma||0};const da=((e.alpha||0)-base.alpha+540)%360-180;targetX=Math.max(-.8,Math.min(.8,da/65));targetY=Math.max(-.6,Math.min(.6,((e.gamma||0)-base.gamma)/55));orientationEl.textContent='ORIENTAÇÃO: ATIVA'}
+$('#motion').onclick=async()=>{try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw Error('Permissão negada')}motionOn=!motionOn;base={alpha:null,gamma:null};if(motionOn){window.addEventListener('deviceorientation',orientation);statusEl.textContent='MOVIMENTO ATIVO';$('#motion').textContent='DESATIVAR MOVIMENTO'}else{window.removeEventListener('deviceorientation',orientation);orientationEl.textContent='ORIENTAÇÃO: PAUSADA';statusEl.textContent='SISTEMA PRONTO';$('#motion').textContent='ATIVAR MOVIMENTO'}}catch(e){statusEl.textContent='SENSOR INDISPONÍVEL';hint.textContent='Sensor de movimento indisponível: '+e.message}};
+$('#reset').onclick=()=>{targetX=targetY=0;base={alpha:null,gamma:null};core.rotation.set(0,0,0);statusEl.textContent='VISÃO CENTRALIZADA'};
+$('#fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape').catch(()=>{})}catch(e){hint.textContent='Tela cheia/orientação não disponível neste navegador.'}};
+$('#game').onclick=()=>gameOn?stopGame():startGame();
+async function loadScript(src){return new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=src;el.crossOrigin='anonymous';el.onload=resolve;el.onerror=()=>reject(Error('Falha ao carregar o rastreador de mãos.'));document.head.appendChild(el)})}
+function handleLandmarks(lm){const pinch=Math.hypot(lm[4].x-lm[8].x,lm[4].y-lm[8].y)<.055;const x=(.5-lm[8].x)*4.2,y=(.5-lm[8].y)*2.8;const now=performance.now();let speed=0;if(lastHand){const dt=Math.max(1,now-lastHand.t);speed=Math.hypot(x-lastHand.x,y-lastHand.y)/dt*1000}lastHand={x,y,t:now};if(gameOn){saber.position.set(x,y,.1);saber.rotation.z=Math.atan2(lm[8].y-lm[0].y,lm[8].x-lm[0].x)+Math.PI/2;gestureEl.textContent=pinch?'PINÇA / GOLPE':'MÃO GUIANDO SABRE';if(pinch&&speed>1.15&&now-lastHit>350){lastHit=now;for(let i=targets.length-1;i>=0;i--){if(targets[i].position.distanceTo(saber.position)<1.15){scene.remove(targets[i]);targets.splice(i,1);score++;$('#score').textContent='PONTOS: '+score;spawnTarget();break}}}}else{gestureEl.textContent=pinch?'PINÇA':'MÃO ABERTA';targetX+=(.5-lm[9].x)*.7;targetY+=(.5-lm[9].y)*.5}}
+async function startHands(){if(handOn){stopHands();return}if(!window.isSecureContext)throw Error('Abra pelo endereço HTTPS do GitHub Pages.');if(!navigator.mediaDevices?.getUserMedia)throw Error('Este navegador não disponibiliza acesso à câmera.');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}}});const video=$('#inputVideo');video.srcObject=stream;await video.play();video.classList.add('camera-visible');stage.classList.add('camera-on');await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');const Hands=window.Hands;if(!Hands)throw Error('O rastreador de mãos não iniciou.');handsModel=new Hands({locateFile:file=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands/'+file});handsModel.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.6});handsModel.onResults(result=>{const lm=result.multiHandLandmarks?.[0];if(!lm){trackingEl.textContent='PROCURANDO';gestureEl.textContent='—';lastHand=null;return}trackingEl.textContent='MÃO DETECTADA';handleLandmarks(lm)});handOn=true;$('#camera').textContent='DESLIGAR CÂMERA';$('#permission').textContent='Câmera: ativa';statusEl.textContent='RASTREAMENTO ATIVO';hint.textContent='Mantenha a mão visível. No Modo Sabre, mova a mão e faça pinça durante um golpe.';const processFrame=async()=>{if(!handOn)return;if(video.readyState>=2&&!processing){processing=true;try{await handsModel.send({image:video})}catch(e){hint.textContent='Falha no rastreamento: '+e.message}finally{processing=false}}videoLoop=requestAnimationFrame(processFrame)};processFrame()}
+function stopHands(){handOn=false;if(videoLoop)cancelAnimationFrame(videoLoop);videoLoop=0;try{handsModel?.close()}catch(e){}handsModel=null;stream?.getTracks().forEach(t=>t.stop());stream=null;const video=$('#inputVideo');if(video){video.pause();video.srcObject=null;video.classList.remove('camera-visible')}stage.classList.remove('camera-on');trackingEl.textContent='INATIVO';gestureEl.textContent='—';$('#camera').textContent='INICIAR CÂMERA';$('#permission').textContent='Câmera: desligada';statusEl.textContent='CÂMERA DESLIGADA'}
+$('#camera').onclick=async()=>{const b=$('#camera');b.disabled=true;try{if(handOn)stopHands();else await startHands()}catch(e){stopHands();statusEl.textContent='ERRO NA CÂMERA';hint.textContent=e.message+' Confira a permissão da câmera no Chrome.'}finally{b.disabled=false}};
 window.addEventListener('pagehide',stopHands);
